@@ -1,34 +1,54 @@
-# Dockfan
+<p align="center">
+  <img src="docs/logo.png" width="180" alt="Icône Dockfan" />
+</p>
 
-<img src="docs/logo.png" width="128" alt="Icône Dockfan">
+<h1 align="center">Dockfan pour Droppy</h1>
+<p align="center">Vos apps, réunies dans un éventail du Dock.</p>
+<p align="center">
+  <a href="https://github.com/Nicolasdellim/dockfan/releases/latest">Télécharger le Droplet</a> ·
+  <a href="#installation">Installation</a> ·
+  <a href="#utilisation">Utilisation</a> ·
+  <a href="https://github.com/Nicolasdellim/dockfan/issues">Signaler un problème</a>
+</p>
+<p align="center">
+  <strong>Version 1.0.0</strong> · macOS 14+ · Droppy 15.3+ · Apple Silicon et Intel
+</p>
 
-Un droplet macOS pour [Droppy](https://getdroppy.app/) qui regroupe plusieurs apps dans une seule tuile du Dock. Un clic, et les apps s'ouvrent en éventail, avec l'animation native de macOS.
+Dockfan est un droplet macOS pour [Droppy](https://getdroppy.app/) qui regroupe plusieurs apps dans une seule tuile du Dock. Un clic, et les apps s'ouvrent en éventail, avec l'animation native de macOS.
 
-[Télécharger la dernière version](https://github.com/Nicolasdellim/dockfan/releases/latest) · [Signaler un problème](https://github.com/Nicolasdellim/dockfan/issues)
+<p align="center">
+  <img src="docs/2-apps.png" width="100%" alt="Éditeur Dockfan : les apps d'un groupe et l'aperçu de l'éventail" />
+  <br />
+  <em>Créez vos groupes, organisez vos apps et prévisualisez leur éventail.</em>
+</p>
 
-Version actuelle : **1.0.0**.
-
-![Éditeur Dockfan : les apps d'un groupe et l'aperçu de l'éventail](docs/2-apps.png)
-
-## Ce que fait Dockfan
+## Fonctionnalités
 
 Chaque groupe devient une vraie pile du Dock, à côté de la corbeille, affichée en éventail. Le comportement est celui de macOS : animation, fermeture, glisser-déposer. Une fois la pile placée, elle fonctionne même si Droppy est quitté.
 
 Dockfan ajoute les réglages que macOS ne propose pas :
 
-- **Icône dans le Dock** : plusieurs apps sur un fond de couleur, l'icône d'une seule app, une photo, un dossier ou la pile d'apps classique.
-- **Ordre des apps** : glisser pour réordonner (la première s'ouvre au plus près du Dock), ou tri par nom.
-- **Noms** : avec ou sans l'extension « .app ».
-- **Renommer** un groupe d'un double-clic, ce qui renomme aussi sa pile dans le Dock.
-- **Afficher dans le Finder** le dossier du groupe.
-- **Raccourci clavier par groupe**, qui ouvre la vraie pile du Dock.
-- **Suggestions** de groupes à partir des suites déjà installées (Adobe, Microsoft Office, iWork, navigateurs, utilitaires).
+| Réglage | Ce que vous pouvez faire |
+| --- | --- |
+| **Icône du Dock** | Plusieurs apps sur un fond de couleur, l'icône d'une seule app, une photo, un dossier ou la pile d'apps classique. |
+| **Ordre des apps** | Glisser pour réordonner, ou trier par nom. La première app s'ouvre au plus près du Dock. |
+| **Noms des apps** | Afficher ou masquer l'extension « .app ». |
+| **Nom du groupe** | Renommer un groupe d'un double-clic et mettre à jour le nom de sa pile dans le Dock. |
+| **Accès au dossier** | Afficher le dossier du groupe dans le Finder. |
+| **Raccourcis clavier** | Attribuer un raccourci par groupe pour ouvrir sa vraie pile du Dock. |
+| **Suggestions de groupes** | Partir des suites déjà installées : Adobe, Microsoft Office, iWork, navigateurs ou utilitaires. |
 
-![Choix de l'icône du groupe dans le Dock](docs/7-icon.png)
+<p align="center">
+  <img src="docs/7-icon.png" width="100%" alt="Choix de l'icône du groupe dans le Dock" />
+  <br />
+  <em>Une icône personnalisée pour chaque groupe.</em>
+</p>
 
-Limites : l'éventail est celui de macOS. La taille des icônes, l'espacement et l'affichage des noms dans l'éventail ne sont pas réglables.
+**Limites de l'éventail natif :** la taille des icônes, l'espacement et l'affichage des noms dans l'éventail ne sont pas réglables.
 
 ## Installation
+
+**Prérequis :** macOS 14 ou plus récent et [Droppy](https://getdroppy.app/) 15.3 ou plus récent. Le bundle est universel Apple Silicon / Intel ; l'interface est disponible en anglais et en français.
 
 1. Télécharger **Dockfan-1.0.0.droplet.zip** depuis les [releases](https://github.com/Nicolasdellim/dockfan/releases/latest), puis décompresser l'archive.
 2. Dans Droppy → Réglages → Droplet Store → Local droplets, importer `Dockfan.droplet` et approuver le build.
@@ -45,7 +65,11 @@ Limites : l'éventail est celui de macOS. La taille des icônes, l'espacement et
 
 Les apps ajoutées, retirées ou réordonnées apparaissent tout de suite dans une pile déjà placée. Un nouveau nom ou une nouvelle icône s'applique avec **Appliquer au Dock**. Pour retirer une pile, utiliser **Retirer du Dock** ou la sortir du Dock comme d'habitude.
 
-![Onglet Options](docs/3-options.png)
+<p align="center">
+  <img src="docs/3-options.png" width="100%" alt="Onglet Options de Dockfan" />
+  <br />
+  <em>Les options d'ordre, de noms et de raccourci clavier du groupe.</em>
+</p>
 
 ## Confidentialité
 
@@ -57,16 +81,21 @@ Les apps ajoutées, retirées ou réordonnées apparaissent tout de suite dans u
 
 ## Construction
 
-macOS 14+, Xcode 26 / Swift 6.2+, Droppy 15.3+, DroppyKit 1.22+.
+<details>
+<summary>Compiler et valider le Droplet depuis les sources</summary>
 
-Cloner https://gitlab.com/droppyformac1/droppykit puis, depuis ce dossier :
+**Outils requis :** macOS 14+, Xcode 26 / Swift 6.2+, Droppy 15.3+, DroppyKit 1.22+.
+
+Cloner [DroppyKit](https://gitlab.com/droppyformac1/droppykit) puis, depuis ce dossier :
 
 ```sh
 /path/to/droppykit/Scripts/droppykit build
 /path/to/droppykit/Scripts/droppykit validate
 ```
 
-Le bundle universel Apple Silicon / Intel est lié au framework DroppyKit fourni par Droppy. Interface en anglais et en français.
+Le bundle universel Apple Silicon / Intel est lié au framework DroppyKit fourni par Droppy.
+
+</details>
 
 ## Contribuer
 
