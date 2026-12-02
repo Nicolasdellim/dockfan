@@ -17,9 +17,9 @@
 Dockfan est un droplet macOS pour [Droppy](https://getdroppy.app/) qui regroupe plusieurs apps dans une seule tuile du Dock. Un clic, et les apps s'ouvrent en éventail, avec l'animation native de macOS.
 
 <p align="center">
-  <img src="docs/2-apps.png" width="100%" alt="Éditeur Dockfan : les apps d'un groupe et l'aperçu de l'éventail" />
+  <img src="docs/editor.png" width="100%" alt="Éditeur Dockfan : les groupes, les apps d'un groupe, l'icône du Dock et l'aperçu" />
   <br />
-  <em>Créez vos groupes, organisez vos apps et prévisualisez leur éventail.</em>
+  <em>Créez vos groupes, organisez vos apps, choisissez l'icône du Dock et prévisualisez le résultat.</em>
 </p>
 
 ## Fonctionnalités
@@ -38,12 +38,6 @@ Dockfan ajoute les réglages que macOS ne propose pas :
 | **Raccourcis clavier** | Attribuer un raccourci par groupe pour ouvrir sa vraie pile du Dock. |
 | **Suggestions de groupes** | Partir des suites déjà installées : Adobe, Microsoft Office, iWork, navigateurs ou utilitaires. |
 
-<p align="center">
-  <img src="docs/7-icon.png" width="100%" alt="Choix de l'icône du groupe dans le Dock" />
-  <br />
-  <em>Une icône personnalisée pour chaque groupe.</em>
-</p>
-
 **Limites de l'éventail natif :** la taille des icônes, l'espacement et l'affichage des noms dans l'éventail ne sont pas réglables.
 
 ## Installation
@@ -60,15 +54,15 @@ Dockfan ajoute les réglages que macOS ne propose pas :
 1. Dans Droppy → Réglages → Dockfan, cliquer sur **Ouvrir Dockfan**.
 2. Cliquer sur **Créer un groupe**, ou partir d'une suggestion.
 3. Ajouter des apps avec **Ajouter des apps** ou en les glissant depuis le Finder, puis les réordonner.
-4. Choisir l'icône dans l'onglet **Icône**, et le reste dans **Options**.
+4. Choisir l'icône dans la section **Icône du Dock**, et le reste dans **Options** (extension .app, raccourci clavier, dossier de la pile).
 5. Cliquer sur **Ajouter au Dock**. Le Dock se recharge environ une seconde.
 
 Les apps ajoutées, retirées ou réordonnées apparaissent tout de suite dans une pile déjà placée. Un nouveau nom ou une nouvelle icône s'applique avec **Appliquer au Dock**. Pour retirer une pile, utiliser **Retirer du Dock** ou la sortir du Dock comme d'habitude.
 
 <p align="center">
-  <img src="docs/3-options.png" width="100%" alt="Onglet Options de Dockfan" />
+  <img src="docs/settings.png" width="70%" alt="Page de Dockfan dans les réglages de Droppy" />
   <br />
-  <em>Les options d'ordre, de noms et de raccourci clavier du groupe.</em>
+  <em>Dans les réglages de Droppy : ouvrir l'éditeur et voir l'état de chaque groupe.</em>
 </p>
 
 ## Confidentialité
