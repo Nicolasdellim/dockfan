@@ -27,11 +27,19 @@ final class EditorWindowController: NSObject, NSWindowDelegate {
             window.title = "Dockfan"
             window.titleVisibility = .hidden
             window.titlebarAppearsTransparent = true
-            window.isMovableByWindowBackground = true
+            // An empty unified toolbar: the titlebar grows to 52pt, the traffic
+            // lights move down and in, and the window takes the large corner
+            // Droppy's Settings has, so the inset sidebar sits concentric in it.
+            let toolbar = NSToolbar(identifier: "DockfanEditor")
+            toolbar.showsBaselineSeparator = false
+            window.toolbar = toolbar
+            window.toolbarStyle = .unified
+            // Not by its background: that would swallow the drags that reorder apps
+            // and groups. The (transparent) titlebar still moves the window.
+            window.isMovableByWindowBackground = false
             window.isReleasedWhenClosed = false
-            window.appearance = NSAppearance(named: .darkAqua)
-            window.backgroundColor = NSColor(Brand.ink)
-            window.contentMinSize = NSSize(width: 1040, height: 680)
+            window.backgroundColor = .windowBackgroundColor
+            window.contentMinSize = NSSize(width: 1000, height: 660)
             window.contentView = NSHostingView(rootView: EditorView(store: store))
             window.delegate = self
             // Without this the window opens on the Space Droppy last used.

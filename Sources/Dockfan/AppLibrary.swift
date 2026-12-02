@@ -4,6 +4,7 @@
 //
 
 import AppKit
+import DroppyKit
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -61,54 +62,50 @@ struct AppLibrary: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            Divider().overlay(Brand.hairline)
+            Divider()
             ScrollView {
                 if catalog.loading {
                     ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(.top, 120)
                 } else if filtered.isEmpty {
                     VStack(spacing: 8) {
                         Image(systemName: "magnifyingglass").font(.system(size: 22, weight: .light))
-                        Text(L("No app matches “\(search)”", "Aucune app ne correspond à « \(search) »")).font(.system(size: 12.5))
+                        Text(L("No app matches “\(search)”", "Aucune app ne correspond à « \(search) »")).font(.body)
                     }
-                    .foregroundStyle(Brand.secondary).frame(maxWidth: .infinity).padding(.top, 110)
+                    .foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.top, 110)
                 } else {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5), spacing: 8) {
                         ForEach(filtered) { app in tile(app) }
                     }
-                    .padding(18)
+                    .padding(20)
                 }
             }
-            Divider().overlay(Brand.hairline)
+            Divider()
             footer
         }
         .frame(width: 660, height: 580)
-        .background(Brand.surface)
-        .environment(\.colorScheme, .dark)
+        .background(Color(nsColor: .windowBackgroundColor))
         .onAppear { searchFocused = true; catalog.load() }
     }
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(L("Add apps", "Ajouter des apps")).font(.system(size: 18, weight: .semibold)).foregroundStyle(Brand.text)
-                    Text(L("They join the group in the order you pick them.", "Elles rejoignent le groupe dans l’ordre où vous les choisissez."))
-                        .font(.system(size: 12)).foregroundStyle(Brand.secondary)
-                }
-                Spacer()
+            VStack(alignment: .leading, spacing: 3) {
+                Text(L("Add apps", "Ajouter des apps")).font(.system(size: 17, weight: .bold))
+                Text(L("They join the group in the order you pick them.", "Elles rejoignent le groupe dans l’ordre où vous les choisissez."))
+                    .font(.system(size: 12)).foregroundStyle(.secondary)
             }
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").foregroundStyle(Brand.tertiary)
+            HStack(spacing: 7) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                 TextField(L("Search apps", "Rechercher une app"), text: $search).textFieldStyle(.plain).focused($searchFocused)
-                    .foregroundStyle(Brand.text)
                 if !search.isEmpty {
                     Button { search = "" } label: { Image(systemName: "xmark.circle.fill") }
-                        .buttonStyle(.plain).foregroundStyle(Brand.tertiary)
+                        .buttonStyle(.plain).foregroundStyle(.tertiary)
                 }
             }
-            .padding(.horizontal, 11).frame(height: 34)
-            .glassCard(radius: 9)
+            .padding(.horizontal, 10).frame(height: 30)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(AdaptiveColors.overlayAuto(0.06)))
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(20)
     }
 
@@ -118,23 +115,27 @@ struct AppLibrary: View {
         return Button {
             if let order { selected.remove(at: order) } else { selected.append(app.path) }
         } label: {
-            VStack(spacing: 8) {
+            VStack(spacing: 7) {
                 Image(nsImage: app.icon).resizable().interpolation(.high).frame(width: 42, height: 42)
-                Text(app.name).font(.system(size: 10.5, weight: .medium)).lineLimit(2)
-                    .multilineTextAlignment(.center).foregroundStyle(Brand.text)
+                Text(app.name).font(.system(size: 11, weight: order != nil ? .semibold : .regular)).lineLimit(2)
+                    .multilineTextAlignment(.center)
             }
             .padding(.horizontal, 6)
-            .frame(maxWidth: .infinity).frame(height: 98)
-            .glassCard(selected: order != nil)
+            .frame(maxWidth: .infinity).frame(height: 96)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(order != nil ? AdaptiveColors.selectionBlueAuto.opacity(SettingsSelectionChrome.restAccentTint)
+                                       : AdaptiveColors.overlayAuto(0.04))
+            )
             .overlay(alignment: .topTrailing) {
                 if let order {
                     Text("\(order + 1)").font(.system(size: 10, weight: .bold)).foregroundStyle(.white)
-                        .frame(width: 18, height: 18).background(Circle().fill(Brand.emberGradient)).padding(6)
+                        .frame(width: 18, height: 18).background(Circle().fill(AdaptiveColors.selectionBlueAuto)).padding(6)
                 } else if added {
-                    Image(systemName: "checkmark.circle.fill").font(.system(size: 12)).foregroundStyle(Brand.secondary).padding(6)
+                    Image(systemName: "checkmark.circle.fill").font(.system(size: 12)).foregroundStyle(.secondary).padding(6)
                 }
             }
-            .opacity(added ? 0.38 : 1)
+            .opacity(added ? 0.4 : 1)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain).disabled(added)
@@ -143,9 +144,9 @@ struct AppLibrary: View {
 
     private var footer: some View {
         HStack(spacing: 10) {
-            Button(L("Choose in Finder…", "Choisir dans le Finder…"), action: chooseInFinder).buttonStyle(QuietButtonStyle())
+            Button(L("Choose in Finder…", "Choisir dans le Finder…"), action: chooseInFinder).buttonStyle(.bordered)
             Spacer()
-            Button(L("Cancel", "Annuler")) { dismiss() }.buttonStyle(QuietButtonStyle()).keyboardShortcut(.cancelAction)
+            Button(L("Cancel", "Annuler")) { dismiss() }.buttonStyle(.bordered).keyboardShortcut(.cancelAction)
             Button {
                 let byPath = Dictionary(catalog.apps.map { ($0.path, $0) }, uniquingKeysWith: { a, _ in a })
                 add(selected.compactMap { byPath[$0] })
@@ -153,7 +154,7 @@ struct AppLibrary: View {
             } label: {
                 Text(selected.isEmpty ? L("Add", "Ajouter") : selected.count == 1 ? L("Add 1 app", "Ajouter 1 app") : L("Add \(selected.count) apps", "Ajouter \(selected.count) apps"))
             }
-            .buttonStyle(EmberButtonStyle()).frame(width: 150)
+            .buttonStyle(.borderedProminent)
             .disabled(selected.isEmpty).keyboardShortcut(.defaultAction)
         }
         .padding(16)

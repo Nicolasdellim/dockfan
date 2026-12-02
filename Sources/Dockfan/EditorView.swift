@@ -2,12 +2,13 @@
 //  EditorView.swift
 //  Dockfan
 //
-//  Three panels: the groups, a live preview of the stack, and an inspector.
-//  Edits save as they happen; the inspector's last row is where the group
-//  stands with the Dock and the one action that moves it forward.
+//  The editor, drawn like Droppy's own Settings: a floating sidebar of
+//  groups, a page of grouped cards for the selected group, and a live
+//  preview of its stack on the trailing edge. Edits save as they happen.
 //
 
 import AppKit
+import DroppyKit
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -16,22 +17,27 @@ struct EditorView: View {
     @StateObject private var catalog = AppCatalog()
 
     var body: some View {
-        HStack(spacing: 10) {
-            Sidebar(store: store, catalog: catalog).frame(width: 240)
-            if let group = store.selectedGroup {
-                GroupEditor(store: store, group: group).id(group.id)
-            } else if store.loaded {
-                Welcome(store: store, catalog: catalog)
-            } else {
-                Color.clear
+        HStack(spacing: 0) {
+            Sidebar(store: store, catalog: catalog)
+                .frame(width: 248)
+                .padding(8)
+            Group {
+                if let group = store.selectedGroup {
+                    GroupEditor(store: store, group: group).id(group.id)
+                } else if store.loaded {
+                    Welcome(store: store, catalog: catalog)
+                } else {
+                    Color.clear
+                }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .padding(10)
-        .background(WindowBackdrop())
-        .overlay(alignment: .bottom) { NoticeBanner(notice: store.notice).padding(.bottom, 26) }
-        .environment(\.colorScheme, .dark)
-        .tint(Brand.ember)
-        .frame(minWidth: 1040, minHeight: 680)
+        // The titlebar is transparent: the sidebar and the preview run up
+        // under it, and the traffic lights sit inside the sidebar.
+        .ignoresSafeArea(.container, edges: .top)
+        .background(Color(nsColor: .windowBackgroundColor).ignoresSafeArea())
+        .overlay(alignment: .bottom) { NoticeBanner(notice: store.notice).padding(.bottom, 22) }
+        .frame(minWidth: 1000, minHeight: 660)
         .onAppear { catalog.load() }
         .alert("Dockfan", isPresented: Binding(get: { store.error != nil }, set: { if !$0 { store.error = nil } })) {
             Button("OK") { store.error = nil }
@@ -39,15 +45,18 @@ struct EditorView: View {
     }
 }
 
-/// The window's own background: the ink of the logo, warmed in one corner.
-private struct WindowBackdrop: View {
-    var body: some View {
-        ZStack {
-            Brand.ink
-            RadialGradient(colors: [Brand.ember.opacity(0.10), .clear], center: .bottomTrailing, startRadius: 0, endRadius: 700)
-        }
-        .ignoresSafeArea()
-    }
+/// Spacing of the page, taken from Droppy's Settings.
+private enum Page {
+    static let sectionSpacing = DroppySettingsLayoutMetrics.sectionSpacing
+    static let headerSpacing = DroppySettingsLayoutMetrics.sectionHeaderSpacing
+    static let rowInset = DroppySettingsLayoutMetrics.rowPadding
+    static let readableWidth: CGFloat = 580
+    /// Room for the traffic lights above the sidebar and the page.
+    static let titlebar: CGFloat = 52
+}
+
+@MainActor private func header(_ title: String) -> some View {
+    settingsSectionHeader(LocalizedStringKey(title))
 }
 
 // MARK: - Sidebar
@@ -63,42 +72,56 @@ private struct Sidebar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 10) {
-                DockfanLogo(size: 34)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Dockfan").font(.system(size: 15, weight: .semibold)).foregroundStyle(Brand.text)
-                    Text(L("Your apps, in a fan", "Vos apps, en éventail")).font(.system(size: 11)).foregroundStyle(Brand.tertiary)
-                }
-            }
-            .padding(.horizontal, 16).padding(.top, 40).padding(.bottom, 22)
+            Color.clear.frame(height: Page.titlebar)
 
-            HStack {
-                SectionLabel(L("Groups", "Groupes"))
-                Text("\(store.groups.count)").font(.system(size: 10, weight: .semibold)).monospacedDigit()
-                    .foregroundStyle(Brand.tertiary)
-                Spacer()
-                newGroupMenu
+            HStack(spacing: 11) {
+                DockfanLogo(size: 42)
+                    .shadow(color: .black.opacity(0.18), radius: 3, y: 1)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Dockfan").font(.system(size: 14, weight: .semibold))
+                    Text(groupCount).font(.system(size: 12)).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
             }
-            .padding(.horizontal, 16).padding(.bottom, 8)
+            .padding(.horizontal, 12)
+            .padding(.bottom, 18)
+
+            Text(L("Groups", "Groupes"))
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 14)
+                .padding(.bottom, 6)
 
             ScrollView {
-                LazyVStack(spacing: 4) {
+                LazyVStack(spacing: 2) {
                     ForEach(store.groups) { group in
-                        row(group)
+                        SidebarRow(store: store, group: group, dropTarget: dropTarget == group.id)
                             .onDrag { NSItemProvider(object: group.id.uuidString as NSString) }
                             .onDrop(of: [.text], delegate: GroupDropDelegate(target: group.id, store: store, hovered: $dropTarget))
                     }
                 }
                 .padding(.horizontal, 8)
             }
+            .scrollIndicators(.never)
 
-            Spacer(minLength: 0)
-            if store.groups.isEmpty == false {
-                hint.padding(12)
-            }
+            newGroupMenu.padding(8)
         }
         .frame(maxHeight: .infinity, alignment: .top)
-        .glassPanel()
+        .background(SidebarMaterial())
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .strokeBorder(Color(nsColor: .separatorColor).opacity(0.6), lineWidth: 0.5)
+        )
+        .shadow(color: .black.opacity(0.08), radius: 10, y: 2)
+    }
+
+    private var groupCount: String {
+        switch store.groups.count {
+        case 0: L("No group yet", "Aucun groupe")
+        case 1: L("1 group", "1 groupe")
+        default: L("\(store.groups.count) groups", "\(store.groups.count) groupes")
+        }
     }
 
     private var newGroupMenu: some View {
@@ -114,61 +137,77 @@ private struct Sidebar: View {
                 }
             }
         } label: {
-            Image(systemName: "plus").font(.system(size: 11, weight: .bold)).foregroundStyle(Brand.text)
-                .frame(width: 24, height: 24)
-                .background(Circle().fill(Color.white.opacity(0.08)))
-                .overlay(Circle().strokeBorder(Brand.hairline))
+            HStack(spacing: 8) {
+                Image(systemName: "plus.circle.fill")
+                    .font(.system(size: 16))
+                    .foregroundStyle(AdaptiveColors.selectionBlueAuto)
+                Text(L("New group", "Nouveau groupe"))
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(.primary)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 32)
+            .contentShape(Rectangle())
         }
-        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-        .help(L("New group", "Nouveau groupe"))
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
         .disabled(!store.loaded)
     }
+}
 
-    private func row(_ group: DockGroup) -> some View {
+private struct SidebarRow: View {
+    @ObservedObject var store: GroupStore
+    let group: DockGroup
+    let dropTarget: Bool
+    @State private var hovered = false
+
+    var body: some View {
         let selected = store.selection == group.id
-        return Button { store.selection = group.id } label: {
-            HStack(spacing: 11) {
-                DockTileIcon(group: group, image: store.image(for: group), size: 34)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(group.name).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Brand.text).lineLimit(1)
-                    Text(group.apps.count == 1 ? "1 app" : "\(group.apps.count) apps")
-                        .font(.system(size: 11)).foregroundStyle(Brand.secondary)
-                }
+        Button { store.selection = group.id } label: {
+            HStack(spacing: 9) {
+                DockTileIcon(group: group, image: store.image(for: group), size: 24)
+                Text(group.name)
+                    .font(.system(size: 13, weight: selected ? .semibold : .regular))
+                    .lineLimit(1)
                 Spacer(minLength: 0)
-                StatusDot(state: store.state(of: group))
+                StatusMark(state: store.state(of: group), onAccent: selected)
             }
-            .padding(.horizontal, 9).padding(.vertical, 8)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .foregroundStyle(selected ? Color.white : Color.primary)
+            .padding(.horizontal, 8)
+            .frame(height: 34)
             .background(
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .fill(selected ? Color.white.opacity(0.085) : .clear)
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(selected ? AdaptiveColors.selectionBlueAuto
+                                   : AdaptiveColors.overlayAuto(hovered ? 0.06 : 0))
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .strokeBorder(selected ? Brand.highlight : dropTarget == group.id ? Brand.ember.opacity(0.6) : .clear, lineWidth: 1)
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .strokeBorder(dropTarget ? AdaptiveColors.selectionBlueAuto : .clear, lineWidth: 1.5)
             )
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .onHover { hovered = $0 }
         .simultaneousGesture(TapGesture(count: 2).onEnded {
             store.selection = group.id
             DispatchQueue.main.async { store.renaming = group.id }
         })
         .contextMenu { GroupActions(store: store, group: group) }
-        .help(L("Double-click to rename", "Double-cliquez pour renommer"))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
+}
 
-    private var hint: some View {
-        HStack(alignment: .top, spacing: 9) {
-            Image(systemName: "lightbulb").font(.system(size: 11)).foregroundStyle(Brand.ember)
-            Text(L("Double-click a group to rename it. Drag to reorder. Right-click for more.", "Double-cliquez un groupe pour le renommer. Glissez pour réordonner. Clic droit pour le reste."))
-                .font(.system(size: 10.5)).foregroundStyle(Brand.tertiary).fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .glassCard()
+/// The sidebar's glass, the one macOS gives a source list.
+private struct SidebarMaterial: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = .sidebar
+        view.blendingMode = .behindWindow
+        view.state = .followsWindowActiveState
+        return view
     }
+    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {}
 }
 
 private struct GroupDropDelegate: DropDelegate {
@@ -235,24 +274,46 @@ extension GroupStore {
     }
 }
 
-private struct StatusDot: View {
+private extension DockState {
+    var title: String {
+        switch self {
+        case .working: L("Updating…", "Mise à jour…")
+        case .pending: L("Changes to apply", "Modifications à appliquer")
+        case .inDock: L("In the Dock", "Dans le Dock")
+        case .notInDock: L("Not in the Dock", "Hors du Dock")
+        }
+    }
+    var color: Color {
+        switch self {
+        case .working, .notInDock: Color(nsColor: .tertiaryLabelColor)
+        case .pending: .orange
+        case .inDock: .green
+        }
+    }
+}
+
+/// A small dot in the sidebar: green in the Dock, orange with changes.
+private struct StatusMark: View {
     let state: DockState
+    var onAccent = false
+
     var body: some View {
         switch state {
         case .working: ProgressView().controlSize(.mini)
-        case .pending: dot(Brand.ember).help(L("Changes to apply to the Dock", "Modifications à appliquer au Dock"))
-        case .inDock: dot(Brand.success).help(L("In the Dock", "Dans le Dock"))
+        case .pending, .inDock:
+            Circle()
+                .fill(state.color)
+                .overlay(Circle().strokeBorder(.white.opacity(onAccent ? 0.9 : 0), lineWidth: 1))
+                .frame(width: 8, height: 8)
+                .help(state.title)
         case .notInDock: EmptyView()
         }
-    }
-    private func dot(_ color: Color) -> some View {
-        Circle().fill(color).frame(width: 7, height: 7).shadow(color: color.opacity(0.7), radius: 3)
     }
 }
 
 // MARK: - Welcome
 
-/// Shown until the first group exists.
+/// Shown until the first group exists, laid out like Droppy's About page.
 private struct Welcome: View {
     @ObservedObject var store: GroupStore
     @ObservedObject var catalog: AppCatalog
@@ -262,62 +323,88 @@ private struct Welcome: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            Spacer(minLength: 20)
-            DockfanLogo(size: 116)
-                .shadow(color: Brand.ember.opacity(0.25), radius: 40, y: 10)
-                .padding(.bottom, 26)
-            Text(L("Welcome to Dockfan", "Bienvenue dans Dockfan")).font(.system(size: 26, weight: .semibold)).foregroundStyle(Brand.text)
-            Text(L("Keep several apps in one stack of the Dock.\nOne click and they spread out in a fan.", "Rangez plusieurs apps dans une seule pile du Dock.\nUn clic, et elles se déploient en éventail."))
-                .font(.system(size: 14)).foregroundStyle(Brand.secondary).multilineTextAlignment(.center)
-                .lineSpacing(3).padding(.top, 10)
+        ScrollView {
+            VStack(spacing: 0) {
+                DockfanLogo(size: 112)
+                    .shadow(color: .black.opacity(0.18), radius: 14, y: 6)
+                    .padding(.bottom, 18)
+                Text(L("Welcome to Dockfan", "Bienvenue dans Dockfan"))
+                    .font(.system(size: 28, weight: .bold))
+                Text(L("Keep several apps in one stack of the Dock.\nOne click and they spread out in a fan.",
+                       "Rangez plusieurs apps dans une seule pile du Dock.\nUn clic, et elles se déploient en éventail."))
+                    .font(.system(size: 14))
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .lineSpacing(2)
+                    .padding(.top, 8)
 
-            HStack(spacing: 10) {
-                step(1, "Créez un groupe", "square.stack.3d.up")
-                step(2, "Choisissez ses apps", "app.badge.checkmark")
-                step(3, "Ajoutez-le au Dock", "dock.rectangle")
-            }
-            .padding(.top, 30)
+                Button(L("Create a group", "Créer un groupe")) { store.addGroup() }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .keyboardShortcut(.defaultAction)
+                    .padding(.top, 24)
 
-            Button(L("Create a group", "Créer un groupe")) { store.addGroup() }
-                .buttonStyle(EmberButtonStyle()).frame(width: 240).padding(.top, 30)
-                .keyboardShortcut(.defaultAction)
-
-            if !suggestions.isEmpty {
-                VStack(spacing: 10) {
-                    SectionLabel(L("Or start from a suggestion", "Ou partez d’une suggestion"))
-                    HStack(spacing: 8) {
-                        ForEach(suggestions) { suggestion in
-                            Button { store.addGroup(named: suggestion.name, apps: suggestion.apps) } label: {
-                                HStack(spacing: 8) {
-                                    PileIcon(apps: suggestion.apps, size: 22)
-                                    Text(suggestion.name).font(.system(size: 12, weight: .medium)).foregroundStyle(Brand.text)
-                                    Text("\(suggestion.apps.count)").font(.system(size: 11)).foregroundStyle(Brand.tertiary)
-                                }
-                                .padding(.horizontal, 11).frame(height: 36)
-                                .glassCard(radius: 18)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                        }
+                VStack(alignment: .leading, spacing: Page.headerSpacing) {
+                    header(L("How it works", "Comment ça marche"))
+                    DropletSettingsCard {
+                        step("square.stack.3d.up", L("Create a group", "Créez un groupe"),
+                             L("Empty, or from a suggestion below.", "Vide, ou depuis une suggestion ci-dessous."))
+                        step("app.badge.checkmark", L("Choose its apps", "Choisissez ses apps"),
+                             L("Their order is the order of the fan.", "Leur ordre est celui de l’éventail."))
+                        step("dock.rectangle", L("Add it to the Dock", "Ajoutez-le au Dock"),
+                             L("One click on the stack and the apps rise.", "Un clic sur la pile et les apps se déploient."))
                     }
                 }
-                .padding(.top, 34)
+                .padding(.top, 36)
+
+                if !suggestions.isEmpty {
+                    VStack(alignment: .leading, spacing: Page.headerSpacing) {
+                        header(L("Suggestions", "Suggestions"))
+                        DropletSettingsCard {
+                            ForEach(suggestions) { suggestion in
+                                HStack(spacing: 10) {
+                                    PileIcon(apps: suggestion.apps, size: 26)
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(suggestion.name).font(.body)
+                                        Text(suggestion.apps.map(\.name).joined(separator: ", "))
+                                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                    }
+                                    Spacer(minLength: 12)
+                                    Button(L("Create", "Créer")) {
+                                        store.addGroup(named: suggestion.name, apps: suggestion.apps)
+                                    }
+                                    .buttonStyle(.bordered)
+                                }
+                                .padding(.horizontal, Page.rowInset)
+                                .padding(.vertical, 7)
+                            }
+                        }
+                    }
+                    .padding(.top, Page.sectionSpacing)
+                }
             }
-            Spacer(minLength: 20)
+            .frame(maxWidth: 460)
+            .padding(.horizontal, 28)
+            .padding(.top, 72)
+            .padding(.bottom, 40)
+            .frame(maxWidth: .infinity)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .glassPanel()
     }
 
-    private func step(_ number: Int, _ title: String, _ symbol: String) -> some View {
-        VStack(spacing: 10) {
-            Image(systemName: symbol).font(.system(size: 18, weight: .light)).foregroundStyle(Brand.ember)
-                .frame(width: 40, height: 40).background(Circle().fill(Brand.ember.opacity(0.1)))
-            Text("\(number). \(title)").font(.system(size: 12, weight: .medium)).foregroundStyle(Brand.text)
+    private func step(_ symbol: String, _ title: String, _ subtitle: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol)
+                .font(.system(size: 15))
+                .foregroundStyle(AdaptiveColors.selectionBlueAuto)
+                .frame(width: 22)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.body)
+                Text(subtitle).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
         }
-        .frame(width: 170, height: 104)
-        .glassCard(radius: 14)
+        .padding(.horizontal, Page.rowInset)
+        .padding(.vertical, 8)
     }
 }
 
@@ -329,7 +416,13 @@ private struct GroupEditor: View {
     @State private var expanded = true
     @State private var showingLibrary = false
     @State private var confirmingDelete = false
+    @State private var choosingImage = false
+    @State private var editingName = false
+    @State private var draftName = ""
+    @State private var listDropTargeted = false
     @State private var stageDropTargeted = false
+    @State private var draggedApp: UUID?
+    @FocusState private var nameFocused: Bool
 
     init(store: GroupStore, group: DockGroup) {
         self.store = store
@@ -338,21 +431,44 @@ private struct GroupEditor: View {
 
     private var state: DockState { store.state(of: group) }
     private var inDock: Bool { store.inDock.contains(group.id) }
+    private var draftTaken: Bool { store.nameIsTaken(draftName, by: group.id) }
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: Page.sectionSpacing) {
+                    hero
+                    dockSection
+                    appsSection
+                    iconSection
+                    optionsSection
+                }
+                .frame(maxWidth: Page.readableWidth)
+                .padding(.horizontal, 28)
+                .padding(.top, Page.titlebar + 6)
+                .padding(.bottom, 32)
+                .frame(maxWidth: .infinity)
+            }
             stage
-            Inspector(store: store, group: $group, showingLibrary: $showingLibrary, confirmingDelete: $confirmingDelete,
-                      receive: receive)
-                .frame(width: 368)
+                .frame(width: 340)
+                .padding([.vertical, .trailing], 8)
         }
+        // A drag let go anywhere off the list still ends the reorder.
+        .onDrop(of: [.text], isTargeted: nil) { _ in draggedApp = nil; return true }
         .onChange(of: group) { _, new in store.update(new) }
         // Changes made elsewhere (a shuffle, a picture, a menu) come back here.
         .onReceive(store.$document) { document in
             if let saved = document.groups.first(where: { $0.id == group.id }), saved != group { group = saved }
         }
+        .onChange(of: store.renaming) { _, id in
+            // “Rename…” from a menu while this group is open edits it here.
+            if id == group.id { startRenaming(); store.renaming = nil }
+        }
         .sheet(isPresented: $showingLibrary) {
             AppLibrary(existing: group.apps) { append($0) }
+        }
+        .fileImporter(isPresented: $choosingImage, allowedContentTypes: [.image]) { result in
+            if case .success(let url) = result { store.importImage(from: url, for: group.id) }
         }
         .confirmationDialog(L("Delete “\(group.name)”?", "Supprimer « \(group.name) » ?"), isPresented: $confirmingDelete) {
             Button(L("Delete group", "Supprimer le groupe"), role: .destructive) { store.delete(group) }
@@ -362,49 +478,361 @@ private struct GroupEditor: View {
         }
     }
 
+    // MARK: Hero
+
+    /// The group as the About page shows Droppy: its icon, its name, a line.
+    private var hero: some View {
+        VStack(spacing: 8) {
+            DockTileIcon(group: group, image: store.image(for: group), size: 92)
+                .shadow(color: .black.opacity(0.2), radius: 10, y: 5)
+                .animation(.spring(response: 0.3, dampingFraction: 0.8), value: group.iconFinish)
+                .padding(.bottom, 8)
+
+            if editingName {
+                HStack(spacing: 8) {
+                    TextField(L("Group name", "Nom du groupe"), text: $draftName)
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(size: 15))
+                        .frame(width: 240)
+                        .focused($nameFocused)
+                        .onSubmit(commitName)
+                        .onExitCommand { editingName = false }
+                    Button(L("OK", "OK"), action: commitName)
+                        .buttonStyle(.borderedProminent)
+                        .disabled(draftTaken || draftName.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+                if draftTaken {
+                    Label(L("Another group already has this name.", "Un autre groupe porte déjà ce nom."),
+                          systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption).foregroundStyle(.orange)
+                }
+            } else {
+                Button(action: startRenaming) {
+                    HStack(spacing: 7) {
+                        Text(group.name).font(.system(size: 28, weight: .bold)).lineLimit(1)
+                        Image(systemName: "pencil")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(.tertiary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(L("Rename", "Renommer"))
+            }
+
+            Text(summary).font(.system(size: 13)).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+        .overlay(alignment: .topTrailing) {
+            Menu { GroupActions(store: store, group: group) } label: {
+                Image(systemName: "ellipsis.circle").font(.system(size: 17))
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help(L("Group actions", "Actions du groupe"))
+        }
+    }
+
+    private var summary: String {
+        let count = group.apps.count == 1 ? "1 app" : "\(group.apps.count) apps"
+        return "\(count) · \(state.title)"
+    }
+
+    private func startRenaming() {
+        draftName = group.name
+        editingName = true
+        DispatchQueue.main.async { nameFocused = true }
+    }
+
+    private func commitName() {
+        let trimmed = draftName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !draftTaken else { return }
+        if trimmed != group.name {
+            group.name = trimmed
+            store.show("pencil", inDock ? L("Renamed. Apply to update the Dock.", "Renommé. Appliquez pour mettre le Dock à jour.")
+                                        : L("Renamed “\(trimmed)”", "Renommé « \(trimmed) »"))
+        }
+        editingName = false
+    }
+
+    // MARK: Dock
+
+    /// Where the group stands with the Dock, and the one action that moves it.
+    private var dockSection: some View {
+        VStack(alignment: .leading, spacing: Page.headerSpacing) {
+            header("Dock")
+            DropletSettingsCard {
+                switch dockBarState {
+                case .notInDock:
+                    DropletControlRow(title: L("Not in the Dock yet", "Pas encore dans le Dock"),
+                                      icon: "dock.rectangle", iconColor: .secondary,
+                                      infoTip: group.apps.isEmpty
+                                        ? L("Add at least one app.", "Ajoutez au moins une app.")
+                                        : L("A stack beside the Trash. The Dock reloads for a second.",
+                                            "Une pile près de la corbeille. Le Dock se recharge une seconde.")) {
+                        primaryButton(L("Add to Dock", "Ajouter au Dock"), working: L("Adding…", "Ajout…"))
+                    }
+                case .pending:
+                    DropletControlRow(title: L("Changes to apply", "Modifications à appliquer"),
+                                      icon: "arrow.triangle.2.circlepath", iconColor: .orange,
+                                      infoTip: L("The tile, its name and its icon change when the Dock reloads.",
+                                                 "La tuile, son nom et son icône changent quand le Dock se recharge.")) {
+                        primaryButton(L("Apply to Dock", "Appliquer au Dock"), working: L("Updating…", "Mise à jour…"))
+                    }
+                case .inDock, .working:
+                    DropletControlRow(title: L("In the Dock", "Dans le Dock"),
+                                      icon: "checkmark.circle.fill", iconColor: .green,
+                                      infoTip: L("Apps you add or move show up there right away.",
+                                                 "Les apps ajoutées ou déplacées y arrivent directement.")) {
+                        Button(L("Remove", "Retirer")) { store.removeFromDock(group) }
+                            .buttonStyle(.bordered)
+                    }
+                }
+            }
+        }
+    }
+
+    private func primaryButton(_ title: String, working: String) -> some View {
+        Button { store.applyToDock(group) } label: {
+            HStack(spacing: 6) {
+                if state == .working { ProgressView().controlSize(.small) }
+                Text(state == .working ? working : title)
+            }
+        }
+        .buttonStyle(.borderedProminent)
+        .disabled(group.apps.isEmpty || state == .working)
+        .keyboardShortcut(.return, modifiers: .command)
+    }
+
+    private var dockBarState: DockState {
+        switch state {
+        case .working: inDock ? .pending : .notInDock
+        default: state
+        }
+    }
+
+    // MARK: Apps
+
+    private var appsSection: some View {
+        VStack(alignment: .leading, spacing: Page.headerSpacing) {
+            HStack(alignment: .firstTextBaseline) {
+                header("Apps")
+                Spacer()
+                if !group.apps.isEmpty {
+                    Text(group.order == .name
+                         ? L("Sorted by name", "Classées par nom")
+                         : L("Drag to reorder · the first one opens closest to the Dock",
+                             "Glissez pour réordonner · la première s’ouvre au plus près du Dock"))
+                        .font(.caption).foregroundStyle(.secondary)
+                        .padding(.trailing, Page.rowInset)
+                }
+            }
+            DropletSettingsCard {
+                if group.apps.isEmpty {
+                    emptyApps
+                } else {
+                    ForEach(group.displayedApps) { app in
+                        AppRow(app: app, label: group.label(for: app), movable: group.order == .custom,
+                               lifted: draggedApp == app.id) {
+                            withAnimation(.easeInOut(duration: 0.18)) { group.apps.removeAll { $0.id == app.id } }
+                        }
+                        .onDrag {
+                            draggedApp = app.id
+                            return NSItemProvider(object: app.id.uuidString as NSString)
+                        }
+                        .onDrop(of: [.text], delegate: AppDropDelegate(target: app.id, group: $group, dragged: $draggedApp))
+                    }
+                }
+                HStack(spacing: 10) {
+                    Button { showingLibrary = true } label: {
+                        Label(L("Add apps…", "Ajouter des apps…"), systemImage: "plus")
+                    }
+                    .buttonStyle(.bordered)
+                    Spacer(minLength: 12)
+                    if group.apps.count > 1 {
+                        Picker(L("Order", "Ordre"), selection: $group.order) {
+                            ForEach(StackOrder.allCases) { Text($0.title).tag($0) }
+                        }
+                        .pickerStyle(.menu)
+                        .fixedSize()
+                    }
+                }
+                .padding(.horizontal, Page.rowInset)
+                .padding(.vertical, 7)
+            }
+            .overlay {
+                if listDropTargeted {
+                    RoundedRectangle(cornerRadius: DroppySettingsLayoutMetrics.cardCornerRadius)
+                        .strokeBorder(AdaptiveColors.selectionBlueAuto, lineWidth: 2)
+                        .allowsHitTesting(false)
+                }
+            }
+            .onDrop(of: [.fileURL], isTargeted: $listDropTargeted, perform: receive)
+        }
+    }
+
+
+    private var emptyApps: some View {
+        VStack(spacing: 6) {
+            Image(systemName: "square.dashed").font(.system(size: 24, weight: .light)).foregroundStyle(.tertiary)
+            Text(L("No apps yet", "Aucune app pour l’instant")).font(.body.weight(.medium))
+            Text(L("Add some, or drag them here from Finder.", "Ajoutez-en, ou glissez-les ici depuis le Finder."))
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 22)
+    }
+
+    // MARK: Icon
+
+    private var iconSection: some View {
+        VStack(alignment: .leading, spacing: Page.headerSpacing) {
+            header(L("Dock icon", "Icône du Dock"))
+            DropletSettingsCard {
+                DropletStackedRow(title: L("Style", "Style")) {
+                    HStack(spacing: DroppySettingsLayoutMetrics.pickerTileSpacing) {
+                        ForEach(TileStyle.all) { style in
+                            StyleTile(style: style, group: group, image: store.image(for: group),
+                                      selected: group.effectiveTileStyle == style) {
+                                if style == .image, group.iconImage == nil { choosingImage = true } else { group.tileStyle = style }
+                            }
+                        }
+                    }
+                }
+                switch group.effectiveTileStyle {
+                case .appGrid:
+                    DropletControlRow(title: L("Background", "Fond")) {
+                        FinishSwatches(selection: $group.iconFinish)
+                    }
+                    DropletControlRow(title: L("Apps on the icon", "Apps sur l’icône"),
+                                      infoTip: L("The first apps of the group, in its order.", "Les premières apps du groupe, dans son ordre.")) {
+                        Picker("", selection: $group.iconGrid) {
+                            Text("2 × 2").tag(2)
+                            Text("3 × 3").tag(3)
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .fixedSize()
+                    }
+                case .singleApp:
+                    DropletStackedRow(title: L("App shown", "App affichée")) {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 40, maximum: 40), spacing: 6)], alignment: .leading, spacing: 6) {
+                            ForEach(group.displayedApps) { app in
+                                let chosen = group.singleApp?.id == app.id
+                                Button { group.iconApp = app.id } label: {
+                                    Image(nsImage: app.icon).resizable().interpolation(.high)
+                                        .frame(width: 30, height: 30)
+                                        .frame(width: 40, height: 40)
+                                        .background(SelectionFill(selected: chosen, radius: 9))
+                                }
+                                .buttonStyle(.plain)
+                                .help(app.name)
+                            }
+                        }
+                    }
+                case .image:
+                    DropletControlRow(title: L("Picture", "Image"),
+                                      infoTip: L("A photo, a logo, anything. It is cropped to the Dock’s rounded square.",
+                                                 "Une photo, un logo, ce que vous voulez. Elle est recadrée au carré arrondi du Dock.")) {
+                        Button(group.iconImage == nil ? L("Choose…", "Choisir…") : L("Replace…", "Remplacer…")) { choosingImage = true }
+                            .buttonStyle(.bordered)
+                    }
+                case .stack, .folder:
+                    EmptyView()
+                }
+                DropletControlRow(title: L("Surprise me", "Au hasard"),
+                                  infoTip: L("A new style and colour for the tile, drawn with the group’s apps.",
+                                             "Un style et une couleur au hasard, avec les apps du groupe.")) {
+                    Button {
+                        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { store.shuffleLook(of: group) }
+                    } label: {
+                        Label(L("Shuffle", "Mélanger"), systemImage: "shuffle")
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(group.apps.isEmpty)
+                }
+            }
+        }
+    }
+
+    // MARK: Options
+
+    private var optionsSection: some View {
+        VStack(alignment: .leading, spacing: Page.headerSpacing) {
+            header(L("Options", "Options"))
+            DropletSettingsCard {
+                DropletToggleRow(title: L("Show the .app extension", "Afficher l’extension .app"),
+                                 subtitle: L("“Photoshop.app” instead of “Photoshop” in the fan.",
+                                             "« Photoshop.app » au lieu de « Photoshop » dans l’éventail."),
+                                 isOn: $group.showsExtension)
+                DropletControlRow(title: L("Keyboard shortcut", "Raccourci clavier"),
+                                  infoTip: L("Set “Open “\(group.name)”” in Droppy’s Settings › Shortcuts. It opens the stack exactly as a click does, and needs Droppy allowed under Privacy & Security › Accessibility.",
+                                             "Réglez « Ouvrir « \(group.name) » » dans Réglages › Raccourcis de Droppy. Il ouvre la pile comme un clic, et demande que Droppy soit autorisé dans Confidentialité et sécurité › Accessibilité.")) {
+                    Text(L("In Shortcuts", "Dans Raccourcis")).foregroundStyle(.secondary)
+                }
+                DropletControlRow(title: L("Stack folder", "Dossier de la pile"),
+                                  infoTip: L("The stack is a folder of aliases kept by Dockfan.",
+                                             "La pile est un dossier d’alias tenu par Dockfan.")) {
+                    Button(L("Show in Finder", "Afficher dans le Finder")) { store.revealInFinder(group) }
+                        .buttonStyle(.bordered)
+                }
+                DropletControlRow(title: L("Delete group", "Supprimer le groupe")) {
+                    Button(L("Delete…", "Supprimer…"), role: .destructive) { confirmingDelete = true }
+                        .buttonStyle(.bordered)
+                }
+            }
+            Text(L("The Dock draws the fan: its animation, size and names are macOS’s, and it works even when Droppy is closed.",
+                   "C’est le Dock qui dessine l’éventail : animation, taille et noms sont ceux de macOS, et il marche même quand Droppy est fermé."))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, Page.rowInset)
+        }
+    }
+
     // MARK: Stage
 
     private var stage: some View {
         ZStack(alignment: .top) {
             StackPreview(group: group, image: store.image(for: group), expanded: $expanded)
-            HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(L("Preview", "Aperçu")).font(.system(size: 10, weight: .semibold)).tracking(0.8).foregroundStyle(.white.opacity(0.45))
-                    Text(group.folderName).font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
-                    Label(group.mode.title, systemImage: "rectangle.stack")
-                        .font(.system(size: 11, weight: .medium)).foregroundStyle(Brand.ember)
-                }
+            HStack {
+                Text(L("Preview", "Aperçu"))
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.75))
                 Spacer()
-                StateChip(state: state)
-                Button { replay() } label: { Image(systemName: "arrow.counterclockwise") }
-                    .buttonStyle(IconButtonStyle(size: 30)).help(L("Replay the animation", "Rejouer l’animation"))
-                    .disabled(group.apps.isEmpty)
+                Button { replay() } label: {
+                    Image(systemName: "arrow.counterclockwise").font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 28, height: 28)
+                        .background(Circle().fill(.white.opacity(0.14)))
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .help(L("Replay the animation", "Rejouer l’animation"))
+                .disabled(group.apps.isEmpty)
             }
-            .padding(18)
+            .padding(14)
 
             if group.apps.isEmpty {
-                VStack(spacing: 12) {
-                    Image(systemName: "plus.app").font(.system(size: 30, weight: .ultraLight)).foregroundStyle(.white.opacity(0.8))
-                    Text(L("Add apps to “\(group.folderName)”", "Ajoutez des apps à « \(group.folderName) »")).font(.system(size: 14, weight: .medium)).foregroundStyle(.white)
-                    Text(L("or drag them here from Finder", "ou glissez-les ici depuis le Finder")).font(.system(size: 12)).foregroundStyle(.white.opacity(0.55))
-                    Button(L("Choose apps", "Choisir des apps")) { showingLibrary = true }.buttonStyle(EmberButtonStyle()).frame(width: 180).padding(.top, 6)
+                VStack(spacing: 10) {
+                    Image(systemName: "plus.app").font(.system(size: 28, weight: .ultraLight)).foregroundStyle(.white.opacity(0.8))
+                    Text(L("Drop apps here", "Déposez des apps ici")).font(.system(size: 13, weight: .medium)).foregroundStyle(.white)
+                    Button(L("Choose apps…", "Choisir des apps…")) { showingLibrary = true }
+                        .buttonStyle(.borderedProminent)
+                        .padding(.top, 4)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity).padding(.bottom, 60)
-            } else {
-                Text(L("Click the tile to open or close it · settings on the right", "Cliquez sur la tuile pour ouvrir ou fermer · réglages à droite"))
-                    .font(.system(size: 10.5)).foregroundStyle(.white.opacity(0.35))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom).padding(.bottom, 6)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.bottom, 80)
             }
         }
         .overlay {
             if stageDropTargeted {
-                RoundedRectangle(cornerRadius: Brand.radius, style: .continuous)
-                    .strokeBorder(Brand.ember, style: StrokeStyle(lineWidth: 2, dash: [6, 5]))
-                    .background(Brand.ember.opacity(0.06), in: RoundedRectangle(cornerRadius: Brand.radius, style: .continuous))
+                RoundedRectangle(cornerRadius: StackPreview.radius, style: .continuous)
+                    .strokeBorder(AdaptiveColors.selectionBlueAuto, style: StrokeStyle(lineWidth: 2, dash: [6, 5]))
                     .allowsHitTesting(false)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onDrop(of: [.fileURL], isTargeted: $stageDropTargeted, perform: receive)
     }
 
@@ -431,433 +859,87 @@ private struct GroupEditor: View {
     }
 }
 
-private struct StateChip: View {
-    let state: DockState
-    var body: some View {
-        let (text, color): (String, Color) = switch state {
-        case .working: (L("Updating…", "Mise à jour…"), .white.opacity(0.7))
-        case .pending: (L("To apply", "À appliquer"), Brand.ember)
-        case .inDock: (L("In the Dock", "Dans le Dock"), Brand.success)
-        case .notInDock: (L("Not in the Dock", "Hors du Dock"), .white.opacity(0.55))
+/// Reorders the list while an app is dragged over the others, the way
+/// System Settings lists move: the rows make room as the pointer passes.
+private struct AppDropDelegate: DropDelegate {
+    let target: UUID
+    @Binding var group: DockGroup
+    @Binding var dragged: UUID?
+
+    func validateDrop(info: DropInfo) -> Bool { group.order == .custom && dragged != nil }
+
+    func dropEntered(info: DropInfo) {
+        guard group.order == .custom, let id = dragged, id != target,
+              let from = group.apps.firstIndex(where: { $0.id == id }),
+              let to = group.apps.firstIndex(where: { $0.id == target }) else { return }
+        withAnimation(.easeInOut(duration: 0.16)) {
+            group.apps.move(fromOffsets: IndexSet(integer: from), toOffset: to > from ? to + 1 : to)
         }
-        HStack(spacing: 6) {
-            Circle().fill(color).frame(width: 6, height: 6)
-            Text(text).font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(0.85))
-        }
-        .padding(.horizontal, 10).frame(height: 26)
-        .background(Capsule().fill(.black.opacity(0.35)))
-        .overlay(Capsule().strokeBorder(.white.opacity(0.12)))
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
+
+    func performDrop(info: DropInfo) -> Bool {
+        dragged = nil
+        return true
     }
 }
 
-// MARK: - Inspector
+// MARK: - Rows and pickers
 
-private struct Inspector: View {
-    @ObservedObject var store: GroupStore
-    @Binding var group: DockGroup
-    @Binding var showingLibrary: Bool
-    @Binding var confirmingDelete: Bool
-    let receive: ([NSItemProvider]) -> Bool
-    @State private var listDropTargeted = false
-    @State private var choosingImage = false
-    @State private var editingName = false
-    @State private var draftName = ""
-    @FocusState private var nameFocused: Bool
-
-    private var state: DockState { store.state(of: group) }
-    private var draftTaken: Bool { store.nameIsTaken(draftName, by: group.id) }
+private struct AppRow: View {
+    let app: AppEntry
+    let label: String
+    let movable: Bool
+    let lifted: Bool
+    let remove: () -> Void
+    @State private var hovered = false
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
-            SegmentedTabs(selection: $store.inspectorTab).padding(.horizontal, 16).padding(.bottom, 12)
-            Divider().overlay(Brand.hairline)
-            Group {
-                switch store.inspectorTab {
-                case .apps: appsTab
-                case .opening: ScrollView { displayTab.padding(16) }
-                case .icon: ScrollView { iconTab.padding(16) }
-                }
-            }
-            .frame(maxHeight: .infinity)
-            Divider().overlay(Brand.hairline)
-            dockBar.padding(16)
-        }
-        .glassPanel()
-        .fileImporter(isPresented: $choosingImage, allowedContentTypes: [.image]) { result in
-            if case .success(let url) = result { store.importImage(from: url, for: group.id) }
-        }
-        .onChange(of: store.renaming) { _, id in
-            // “Rename…” from a menu while this group is open edits it here.
-            if id == group.id { startRenaming(); store.renaming = nil }
-        }
-    }
-
-    // MARK: Header
-
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 12) {
-                DockTileIcon(group: group, image: store.image(for: group), size: 44)
-                VStack(alignment: .leading, spacing: 3) {
-                    if editingName {
-                        TextField(L("Group name", "Nom du groupe"), text: $draftName)
-                            .textFieldStyle(.plain).font(.system(size: 16, weight: .semibold)).foregroundStyle(Brand.text)
-                            .padding(.horizontal, 7).frame(height: 28)
-                            .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.black.opacity(0.35)))
-                            .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(draftTaken ? Brand.ember : Brand.ember.opacity(0.6)))
-                            .focused($nameFocused)
-                            .onSubmit(commitName)
-                            .onExitCommand { editingName = false }
-                    } else {
-                        Button(action: startRenaming) {
-                            HStack(spacing: 6) {
-                                Text(group.name).font(.system(size: 17, weight: .semibold)).foregroundStyle(Brand.text).lineLimit(1)
-                                Image(systemName: "pencil").font(.system(size: 11, weight: .semibold)).foregroundStyle(Brand.tertiary)
-                            }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .help(L("Rename", "Renommer"))
-                    }
-                    Text(summary).font(.system(size: 11)).foregroundStyle(Brand.tertiary)
-                }
-                Spacer(minLength: 0)
-                if editingName {
-                    Button(L("OK", "OK"), action: commitName).buttonStyle(QuietButtonStyle(compact: true)).disabled(draftTaken)
-                } else {
-                    Menu { GroupActions(store: store, group: group) } label: {
-                        Image(systemName: "ellipsis").font(.system(size: 12, weight: .bold)).foregroundStyle(Brand.text)
-                            .frame(width: 28, height: 28)
-                            .background(Circle().fill(Color.white.opacity(0.08)))
-                            .overlay(Circle().strokeBorder(Brand.hairline))
-                    }
-                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help(L("Group actions", "Actions du groupe"))
-                }
-            }
-            if editingName && draftTaken {
-                Label(L("Another group already has this name.", "Un autre groupe porte déjà ce nom."), systemImage: "exclamationmark.triangle.fill")
-                    .font(.system(size: 11)).foregroundStyle(Brand.ember)
-            }
-        }
-        .padding(.horizontal, 16).padding(.top, 18).padding(.bottom, 14)
-    }
-
-    private func startRenaming() {
-        draftName = group.name
-        editingName = true
-        DispatchQueue.main.async { nameFocused = true }
-    }
-
-    private func commitName() {
-        let trimmed = draftName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, !draftTaken else { return }
-        if trimmed != group.name {
-            group.name = trimmed
-            store.show("pencil", store.inDock.contains(group.id) ? L("Renamed. Apply to update the Dock.", "Renommé. Appliquez pour mettre le Dock à jour.")
-                                                              : L("Renamed “\(trimmed)”", "Renommé « \(trimmed) »"))
-        }
-        editingName = false
-    }
-
-    private var summary: String {
-        let count = group.apps.count == 1 ? "1 app" : "\(group.apps.count) apps"
-        return "\(group.mode.title) · \(count)"
-    }
-
-    // MARK: Apps
-
-    private var appsTab: some View {
-        VStack(spacing: 0) {
-            if group.apps.isEmpty {
-                emptyApps.padding(16)
-                Spacer(minLength: 0)
-            } else {
-                List {
-                    ForEach(Array(group.displayedApps.enumerated()), id: \.element.id) { index, app in
-                        AppRow(app: app, label: group.label(for: app), note: index == 0 ? firstNote : nil, movable: group.order == .custom) {
-                            withAnimation(.easeInOut(duration: 0.18)) { group.apps.removeAll { $0.id == app.id } }
-                        }
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                        .listRowInsets(EdgeInsets(top: 2, leading: 8, bottom: 2, trailing: 8))
-                    }
-                    .onMove { group.apps.move(fromOffsets: $0, toOffset: $1) }
-                    .moveDisabled(group.order == .name)
-                }
-                .listStyle(.plain)
-                .scrollContentBackground(.hidden)
-
-                VStack(spacing: 10) {
-                    HStack(spacing: 8) {
-                        Button { showingLibrary = true } label: {
-                            Label(L("Add apps", "Ajouter des apps"), systemImage: "plus").frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(QuietButtonStyle())
-                    }
-                    PillPicker(options: StackOrder.allCases.map { ($0, $0.title) }, selection: $group.order)
-                    Text(group.order == .name
-                         ? L("Sorted by name. Choose Custom to drag them.", "Classées par nom. Choisissez Personnalisé pour les glisser.")
-                         : L("Drag to reorder. The first one opens closest to the Dock.", "Glissez pour réordonner. La première s’ouvre au plus près du Dock."))
-                        .font(.system(size: 10.5)).foregroundStyle(Brand.tertiary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .padding(.horizontal, 16).padding(.vertical, 12)
-            }
-        }
-        .onDrop(of: [.fileURL], isTargeted: $listDropTargeted, perform: receive)
-        .overlay {
-            if listDropTargeted {
-                RoundedRectangle(cornerRadius: 12).strokeBorder(Brand.ember, lineWidth: 2).padding(6).allowsHitTesting(false)
-            }
-        }
-    }
-
-    private var firstNote: String { L("First, closest to the Dock", "En premier, au plus près du Dock") }
-
-    private var emptyApps: some View {
-        Button { showingLibrary = true } label: {
-            VStack(spacing: 10) {
-                Image(systemName: "plus.app").font(.system(size: 26, weight: .ultraLight)).foregroundStyle(Brand.ember)
-                Text(L("Add apps", "Ajouter des apps")).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Brand.text)
-                Text(L("or drag them from Finder", "ou glissez-les depuis le Finder")).font(.system(size: 11)).foregroundStyle(Brand.tertiary)
-            }
-            .frame(maxWidth: .infinity).padding(.vertical, 44)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Brand.ember.opacity(0.04)))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(Brand.ember.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-
-    // MARK: Options
-
-    private var displayTab: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Card(title: L("macOS’s fan", "L’éventail de macOS"), symbol: "rectangle.stack") {
-                note(L("The Dock draws the fan: its animation, size and names are macOS’s, and it works even when Droppy is closed. Right-click the stack in the Dock for “Open in Finder” and the Dock’s own options.",
-                       "C’est le Dock qui dessine l’éventail : animation, taille et noms sont ceux de macOS, et il marche même quand Droppy est fermé. Clic droit sur la pile dans le Dock pour « Ouvrir dans le Finder » et les options du Dock."))
-            }
-            Card(title: L("Names", "Noms"), symbol: "textformat") {
-                Toggle(isOn: $group.showsExtension) {
-                    toggleLabel(L("Show the .app extension", "Afficher l’extension .app"), L("“Photoshop.app” instead of “Photoshop”", "« Photoshop.app » au lieu de « Photoshop »"))
-                }
-                .toggleStyle(.switch).controlSize(.small)
-            }
-            Card(title: L("Keyboard shortcut", "Raccourci clavier"), symbol: "command") {
-                VStack(alignment: .leading, spacing: 8) {
-                    note(L("Each group has its own shortcut, “Open “\(group.name)””, set in Droppy’s Settings › Shortcuts. It opens the stack in the Dock exactly as a click does.",
-                           "Chaque groupe a son raccourci, « Ouvrir « \(group.name) » », à régler dans Droppy › Réglages › Raccourcis. Il ouvre la pile du Dock exactement comme un clic."))
-                    note(L("It needs Droppy allowed in System Settings › Privacy & Security › Accessibility.",
-                           "Il faut que Droppy soit autorisé dans Réglages Système › Confidentialité et sécurité › Accessibilité."))
-                }
-            }
-            Card(title: L("Folder", "Dossier"), symbol: "folder") {
-                VStack(alignment: .leading, spacing: 10) {
-                    note(L("The stack is a folder of aliases kept by Dockfan. Rename the group here, with the pencil at the top, then apply.",
-                           "La pile est un dossier d’alias tenu par Dockfan. Renommez le groupe ici, avec le crayon en haut, puis appliquez."))
-                    Button { store.revealInFinder(group) } label: { Label(L("Show in Finder", "Afficher dans le Finder"), systemImage: "folder") }
-                        .buttonStyle(QuietButtonStyle(compact: true))
-                }
-            }
-        }
-    }
-
-    // MARK: Icon
-
-    private var iconTab: some View {
-        VStack(alignment: .leading, spacing: 22) {
-            iconHero
-            VStack(alignment: .leading, spacing: 10) {
-                SectionLabel(L("Style", "Style"))
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
-                    ForEach(TileStyle.all) { style in
-                        StyleTile(style: style, group: group, image: store.image(for: group),
-                                  selected: group.effectiveTileStyle == style) {
-                            if style == .image, group.iconImage == nil { choosingImage = true } else { group.tileStyle = style }
-                        }
-                    }
-                }
-            }
-            switch group.effectiveTileStyle {
-            case .appGrid:
-                VStack(alignment: .leading, spacing: 10) {
-                    SectionLabel(L("Background", "Fond"))
-                    FinishSwatches(selection: Binding(get: { group.iconFinish }, set: { group.iconFinish = $0 ?? .glass }), allowsNone: false)
-                }
-                VStack(alignment: .leading, spacing: 10) {
-                    SectionLabel(L("Apps on the icon", "Apps sur l’icône"))
-                    PillPicker(options: [(2, "2 × 2"), (3, "3 × 3")], selection: $group.iconGrid)
-                    note(L("The first apps of the group, in its order.", "Les premières apps du groupe, dans son ordre."))
-                }
-            case .singleApp:
-                VStack(alignment: .leading, spacing: 10) {
-                    SectionLabel(L("Which app", "Quelle app"))
-                    LazyVGrid(columns: Array(repeating: GridItem(.fixed(44), spacing: 8), count: 6), alignment: .leading, spacing: 8) {
-                        ForEach(group.displayedApps) { app in
-                            let chosen = group.singleApp?.id == app.id
-                            Button { group.iconApp = app.id } label: {
-                                Image(nsImage: app.icon).resizable().interpolation(.high).frame(width: 36, height: 36)
-                                    .padding(4)
-                                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(chosen ? Brand.ember.opacity(0.18) : Color.white.opacity(0.04)))
-                                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(chosen ? Brand.ember : Brand.hairline, lineWidth: chosen ? 1.5 : 1))
-                            }
-                            .buttonStyle(.plain).help(app.name)
-                        }
-                    }
-                }
-            case .image:
-                VStack(alignment: .leading, spacing: 10) {
-                    SectionLabel(L("Picture", "Image"))
-                    Button { choosingImage = true } label: {
-                        Label(group.iconImage == nil ? L("Choose a picture…", "Choisir une image…") : L("Replace…", "Remplacer…"),
-                              systemImage: "photo.on.rectangle").frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(QuietButtonStyle())
-                    note(L("A photo, a logo, anything. It is cropped to the Dock’s rounded square.", "Une photo, un logo, ce que vous voulez. Elle est recadrée au carré arrondi du Dock."))
-                }
-            case .stack:
-                note(L("The apps piled on each other, the first one on top: the Dock’s own look.", "Les apps empilées, la première au-dessus : le style natif du Dock."))
-            case .folder:
-                note(L("The macOS folder icon.", "L’icône de dossier de macOS."))
-            }
-        }
-    }
-
-    private var iconHero: some View {
-        HStack(spacing: 16) {
-            DockTileIcon(group: group, image: store.image(for: group), size: 84)
-                .shadow(color: .black.opacity(0.35), radius: 10, y: 6)
-                .animation(.spring(response: 0.3, dampingFraction: 0.8), value: group.iconFinish)
-            VStack(alignment: .leading, spacing: 6) {
-                Text(L("Dock icon", "Icône du Dock")).font(.system(size: 13, weight: .semibold)).foregroundStyle(Brand.text)
-                Text(L("What the group looks like among your apps.", "L’allure du groupe parmi vos apps."))
-                    .font(.system(size: 11)).foregroundStyle(Brand.tertiary).fixedSize(horizontal: false, vertical: true)
-                Button { withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { store.shuffleLook(of: group) } } label: {
-                    Label(L("Shuffle", "Au hasard"), systemImage: "shuffle")
-                }
-                .buttonStyle(QuietButtonStyle(compact: true))
-                .disabled(group.apps.isEmpty)
+        let available = app.resolvedURL != nil
+        HStack(spacing: 10) {
+            Image(nsImage: app.icon).resizable().interpolation(.high).frame(width: 24, height: 24)
+            Text(label).font(.body).lineLimit(1).opacity(available ? 1 : 0.55)
+            if !available {
+                Text(L("Not found", "Introuvable")).font(.caption).foregroundStyle(.orange)
             }
             Spacer(minLength: 0)
-        }
-        .padding(14)
-        .glassCard(radius: 16)
-    }
-
-    // MARK: Bits
-
-    private func toggleLabel(_ title: String, _ subtitle: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Brand.text)
-            Text(subtitle).font(.system(size: 10.5)).foregroundStyle(Brand.tertiary)
-        }
-    }
-
-    private func labeled<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 7) {
-            Text(title).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Brand.text)
-            content()
-        }
-    }
-
-    private func note(_ text: String) -> some View {
-        Text(text).font(.system(size: 10.5)).foregroundStyle(Brand.tertiary).fixedSize(horizontal: false, vertical: true)
-    }
-
-    // MARK: Dock bar
-
-    /// Where the group stands with the Dock, and the one action that moves it.
-    private var dockBar: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            switch inDockBarState {
-            case .notInDock:
-                Button {
-                    store.applyToDock(group)
-                } label: {
-                    HStack(spacing: 8) {
-                        if state == .working { ProgressView().controlSize(.small).tint(.white) }
-                        Text(state == .working ? L("Adding…", "Ajout en cours…") : L("Add to Dock", "Ajouter au Dock"))
-                    }
+            if hovered {
+                Button(action: remove) {
+                    Image(systemName: "minus.circle.fill").font(.system(size: 14))
+                        .foregroundStyle(.secondary)
                 }
-                .buttonStyle(EmberButtonStyle())
-                .disabled(group.apps.isEmpty || state == .working)
-                .keyboardShortcut(.return, modifiers: .command)
-                footnote(group.apps.isEmpty ? L("Add at least one app.", "Ajoutez au moins une app.")
-                         : L("A stack beside the Trash. The Dock reloads for a second.", "Une pile près de la corbeille. Le Dock se recharge une seconde."))
-            case .pending:
-                Button { store.applyToDock(group) } label: {
-                    HStack(spacing: 8) {
-                        if state == .working { ProgressView().controlSize(.small).tint(.white) }
-                        Text(state == .working ? L("Updating…", "Mise à jour…") : L("Apply to Dock", "Appliquer au Dock"))
-                    }
-                }
-                .buttonStyle(EmberButtonStyle())
-                .disabled(state == .working || group.apps.isEmpty)
-                .keyboardShortcut(.return, modifiers: .command)
-                footnote(L("The tile, its name and its icon change when the Dock reloads.", "La tuile, son nom et son icône changent quand le Dock se recharge."))
-            case .inDock, .working:
-                HStack(spacing: 10) {
-                    Image(systemName: "checkmark.circle.fill").font(.system(size: 18)).foregroundStyle(Brand.success)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(L("In the Dock", "Dans le Dock")).font(.system(size: 13, weight: .semibold)).foregroundStyle(Brand.text)
-                        Text(L("Apps you add or move show up there right away.", "Les apps ajoutées ou déplacées y arrivent directement."))
-                            .font(.system(size: 11)).foregroundStyle(Brand.tertiary)
-                    }
-                    Spacer(minLength: 0)
-                }
-                .padding(.vertical, 2)
-                Button(L("Remove from Dock", "Retirer du Dock")) { store.removeFromDock(group) }.buttonStyle(QuietButtonStyle(compact: true))
+                .buttonStyle(.plain)
+                .help(L("Remove from group", "Retirer du groupe"))
+            }
+            if movable {
+                Image(systemName: "line.3.horizontal")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.tertiary)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private var inDockBarState: DockState {
-        switch state {
-        case .working: store.inDock.contains(group.id) ? .pending : .notInDock
-        default: state
+        .padding(.horizontal, Page.rowInset)
+        .padding(.vertical, 6)
+        .background(AdaptiveColors.overlayAuto(hovered ? 0.035 : 0))
+        .opacity(lifted ? 0.35 : 1)
+        .contentShape(Rectangle())
+        .onHover { hovered = $0 }
+        .contextMenu {
+            Button(L("Remove from group", "Retirer du groupe"), role: .destructive, action: remove)
         }
-    }
-
-    private func footnote(_ text: String) -> some View {
-        Text(text).font(.system(size: 10.5)).foregroundStyle(Brand.tertiary).frame(maxWidth: .infinity).multilineTextAlignment(.center)
     }
 }
 
-// MARK: - Inspector components
-
-
-/// A rounded card holding a group of settings, with an optional title.
-private struct Card<Content: View>: View {
-    var title: String? = nil
-    var symbol: String? = nil
-    @ViewBuilder let content: Content
-
+/// Droppy's “this is the one you picked”: an accent wash, no outline.
+private struct SelectionFill: View {
+    let selected: Bool
+    var radius: CGFloat = 10
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if let title {
-                HStack(spacing: 7) {
-                    if let symbol { Image(systemName: symbol).font(.system(size: 11, weight: .semibold)).foregroundStyle(Brand.ember) }
-                    Text(title).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Brand.text)
-                }
-            }
-            content
-        }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .glassCard()
+        RoundedRectangle(cornerRadius: radius, style: .continuous)
+            .fill(selected ? AdaptiveColors.selectionBlueAuto.opacity(SettingsSelectionChrome.restAccentTint)
+                           : AdaptiveColors.overlayAuto(0.05))
     }
 }
-
-
-
-
-
-
-
-
 
 /// One icon style, drawn with the group's own apps.
 private struct StyleTile: View {
@@ -869,15 +951,21 @@ private struct StyleTile: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 8) {
-                preview.frame(width: 40, height: 40)
-                Text(style.title).font(.system(size: 10.5, weight: .medium)).foregroundStyle(Brand.text).lineLimit(1)
+            VStack(spacing: 6) {
+                preview.frame(width: 34, height: 34)
+                Text(style.title)
+                    .font(.system(size: 11, weight: selected ? .semibold : .regular))
+                    .foregroundStyle(selected ? AdaptiveColors.selectionBlueAuto : Color.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
             }
-            .frame(maxWidth: .infinity).frame(height: 84)
-            .glassCard(selected: selected)
+            .frame(maxWidth: .infinity)
+            .frame(height: 72)
+            .background(SelectionFill(selected: selected))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private var shown: DockGroup {
@@ -888,172 +976,35 @@ private struct StyleTile: View {
 
     @ViewBuilder private var preview: some View {
         if style == .image && image == nil {
-            Image(systemName: "photo.badge.plus").font(.system(size: 20, weight: .light)).foregroundStyle(Brand.secondary)
+            Image(systemName: "photo.badge.plus").font(.system(size: 19, weight: .light)).foregroundStyle(.secondary)
         } else {
-            DockTileIcon(group: shown, image: image, size: 40)
+            DockTileIcon(group: shown, image: image, size: 34)
         }
     }
 }
 
-/// The finishes as round swatches; with `allowsNone`, a first “clear” one.
+/// The finishes as round swatches.
 private struct FinishSwatches: View {
-    @Binding var selection: Finish?
-    let allowsNone: Bool
+    @Binding var selection: Finish
 
     var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.fixed(26), spacing: 9), count: 8), alignment: .leading, spacing: 9) {
-            if allowsNone { swatch(nil) }
-            ForEach(Finish.allCases) { swatch($0) }
-        }
-    }
-
-    private func swatch(_ finish: Finish?) -> some View {
-        let selected = selection == finish
-        return Button { withAnimation(.easeOut(duration: 0.15)) { selection = finish } } label: {
-            ZStack {
-                if let finish {
-                    Circle().fill(LinearGradient(colors: [Color(nsColor: finish.colors.0), Color(nsColor: finish.colors.1)],
-                                                 startPoint: .top, endPoint: .bottom))
-                } else {
-                    Circle().fill(.white.opacity(0.08))
-                    Image(systemName: "circle.slash").font(.system(size: 12, weight: .medium)).foregroundStyle(Brand.secondary)
-                }
-                Circle().strokeBorder(.white.opacity(0.22), lineWidth: 0.75)
-            }
-            .frame(width: 26, height: 26)
-            .padding(3)
-            .overlay(Circle().strokeBorder(selected ? Brand.ember : .clear, lineWidth: 2))
-            .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .help(finish?.title ?? L("No tint", "Sans teinte"))
-    }
-}
-
-
-
-private struct AppRow: View {
-    let app: AppEntry
-    let label: String
-    let note: String?
-    let movable: Bool
-    let remove: () -> Void
-    @State private var hovered = false
-
-    var body: some View {
-        let available = app.resolvedURL != nil
-        HStack(spacing: 10) {
-            Image(systemName: "line.3.horizontal").font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(Brand.tertiary).opacity(movable ? (hovered ? 1 : 0.5) : 0)
-            Image(nsImage: app.icon).resizable().interpolation(.high).frame(width: 28, height: 28)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(label).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Brand.text).lineLimit(1)
-                if !available {
-                    Text(L("App not found", "App introuvable")).font(.system(size: 10.5)).foregroundStyle(Brand.ember)
-                } else if let note {
-                    Text(note).font(.system(size: 10.5)).foregroundStyle(Brand.tertiary)
-                }
-            }
-            .opacity(available ? 1 : 0.6)
-            Spacer(minLength: 0)
-            Button(action: remove) { Image(systemName: "xmark").font(.system(size: 9, weight: .bold)) }
-                .buttonStyle(IconButtonStyle(size: 20)).opacity(hovered ? 1 : 0).help(L("Remove from group", "Retirer du groupe"))
-        }
-        .padding(.horizontal, 8).padding(.vertical, 6)
-        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(hovered ? Color.white.opacity(0.05) : .clear))
-        .contentShape(Rectangle())
-        .onHover { hovered = $0 }
-    }
-}
-
-// MARK: - Controls
-
-private struct SegmentedTabs: View {
-    @Binding var selection: InspectorTab
-    @Namespace private var namespace
-
-    var body: some View {
-        HStack(spacing: 2) {
-            ForEach(InspectorTab.allCases) { tab in
-                Button { withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) { selection = tab } } label: {
-                    Label(tab.title, systemImage: tab.symbol).labelStyle(TabLabelStyle()).font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(selection == tab ? Brand.text : Brand.secondary)
-                        .frame(maxWidth: .infinity).frame(height: 28)
-                        .background {
-                            if selection == tab {
-                                RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.11))
-                                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Brand.highlight))
-                                    .matchedGeometryEffect(id: "tab", in: namespace)
-                            }
-                        }
-                        .contentShape(Rectangle())
+        HStack(spacing: 6) {
+            ForEach(Finish.allCases) { finish in
+                let selected = selection == finish
+                Button { withAnimation(.easeOut(duration: 0.15)) { selection = finish } } label: {
+                    Circle()
+                        .fill(LinearGradient(colors: [Color(nsColor: finish.colors.0), Color(nsColor: finish.colors.1)],
+                                             startPoint: .top, endPoint: .bottom))
+                        .overlay(Circle().strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5))
+                        .frame(width: 16, height: 16)
+                        .padding(2.5)
+                        .overlay(Circle().strokeBorder(selected ? AdaptiveColors.selectionBlueAuto : .clear, lineWidth: 2))
+                        .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
+                .help(finish.title)
             }
         }
-        .padding(3)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.black.opacity(0.3)))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Brand.hairline))
-    }
-}
-
-private struct TabLabelStyle: LabelStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 5) { configuration.icon.font(.system(size: 10.5, weight: .semibold)); configuration.title }
-    }
-}
-
-private struct PillPicker<Value: Hashable>: View {
-    let options: [(Value, String)]
-    @Binding var selection: Value
-
-    var body: some View {
-        HStack(spacing: 2) {
-            ForEach(options, id: \.0) { value, title in
-                Button { selection = value } label: {
-                    Text(title).font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(selection == value ? Brand.text : Brand.secondary)
-                        .frame(maxWidth: .infinity).frame(height: 28)
-                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(selection == value ? Brand.ember.opacity(0.18) : .clear))
-                        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .strokeBorder(selection == value ? Brand.ember.opacity(0.5) : .clear))
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(3)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.black.opacity(0.3)))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Brand.hairline))
-    }
-}
-
-private struct OptionCard: View {
-    let title: String
-    let subtitle: String
-    let symbol: String
-    let selected: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 8) {
-                Image(systemName: symbol).font(.system(size: 16, weight: .regular))
-                    .foregroundStyle(selected ? Brand.ember : Brand.secondary)
-                    .frame(width: 22, height: 20, alignment: .leading)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Brand.text)
-                    Text(subtitle).font(.system(size: 10.5)).foregroundStyle(Brand.tertiary).lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .padding(11)
-            .frame(maxWidth: .infinity, minHeight: 92, alignment: .topLeading)
-            .glassCard(selected: selected)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
     }
 }
 
@@ -1062,15 +1013,14 @@ private struct NoticeBanner: View {
     var body: some View {
         ZStack {
             if let notice {
-                HStack(spacing: 9) {
-                    Image(systemName: notice.symbol).foregroundStyle(Brand.ember)
-                    Text(notice.text).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Brand.text)
+                HStack(spacing: 8) {
+                    Image(systemName: notice.symbol).foregroundStyle(AdaptiveColors.selectionBlueAuto)
+                    Text(notice.text).font(.system(size: 13, weight: .medium))
                 }
-                .padding(.horizontal, 16).frame(height: 38)
-                .background(Capsule().fill(.ultraThinMaterial))
-                .background(Capsule().fill(Brand.surface.opacity(0.7)))
-                .overlay(Capsule().strokeBorder(Brand.highlight))
-                .shadow(color: .black.opacity(0.4), radius: 18, y: 8)
+                .padding(.horizontal, 16).frame(height: 36)
+                .background(Capsule().fill(.regularMaterial))
+                .overlay(Capsule().strokeBorder(Color(nsColor: .separatorColor).opacity(0.6), lineWidth: 0.5))
+                .shadow(color: .black.opacity(0.15), radius: 14, y: 6)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
                 .id(notice.id)
             }
@@ -1103,4 +1053,3 @@ private nonisolated func loadApps(from providers: [NSItemProvider], completion: 
     }
     group.notify(queue: .main) { completion(results.ordered) }
 }
-

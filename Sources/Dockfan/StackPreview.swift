@@ -14,6 +14,8 @@ struct StackPreview: View {
     @Binding var expanded: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    static let radius: CGFloat = 18
+
     private let iconSize: CGFloat = 46
     private let step: CGFloat = 54
     private let labelWidth: CGFloat = 200
@@ -36,8 +38,10 @@ struct StackPreview: View {
                 .frame(width: proxy.size.width, height: proxy.size.height)
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: Brand.radius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Brand.radius, style: .continuous).strokeBorder(Brand.hairline))
+        .clipShape(RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Self.radius, style: .continuous)
+            .strokeBorder(Color(nsColor: .separatorColor).opacity(0.6), lineWidth: 0.5))
+        .shadow(color: .black.opacity(0.08), radius: 10, y: 2)
     }
 
     // MARK: Open stack
@@ -146,26 +150,16 @@ struct StackPreview: View {
     }
 }
 
-/// The desk the preview stands on: the dark of the logo with its glow.
+/// The desktop the preview stands on: a quiet wallpaper, like macOS's.
 private struct Backdrop: View {
     var body: some View {
         ZStack {
-            LinearGradient(colors: [Color(red: 0.09, green: 0.09, blue: 0.12), Color(red: 0.035, green: 0.035, blue: 0.05)],
+            LinearGradient(colors: [Color(red: 0.20, green: 0.27, blue: 0.45), Color(red: 0.07, green: 0.09, blue: 0.17)],
                            startPoint: .top, endPoint: .bottom)
-            RadialGradient(colors: [Brand.ember.opacity(0.28), .clear], center: UnitPoint(x: 0.85, y: 0.95),
-                           startRadius: 10, endRadius: 520)
-            RadialGradient(colors: [Color(red: 0.45, green: 0.5, blue: 0.7).opacity(0.14), .clear], center: UnitPoint(x: 0.1, y: 0.0),
-                           startRadius: 10, endRadius: 520)
-            // A faint grid, like a surface to set the stack on.
-            Canvas { context, size in
-                let spacing: CGFloat = 28
-                var path = Path()
-                var x: CGFloat = 0
-                while x < size.width { path.move(to: CGPoint(x: x, y: 0)); path.addLine(to: CGPoint(x: x, y: size.height)); x += spacing }
-                var y: CGFloat = 0
-                while y < size.height { path.move(to: CGPoint(x: 0, y: y)); path.addLine(to: CGPoint(x: size.width, y: y)); y += spacing }
-                context.stroke(path, with: .color(.white.opacity(0.025)), lineWidth: 0.5)
-            }
+            RadialGradient(colors: [Color(red: 0.55, green: 0.62, blue: 0.95).opacity(0.35), .clear],
+                           center: UnitPoint(x: 0.2, y: 0.0), startRadius: 10, endRadius: 460)
+            RadialGradient(colors: [Color(red: 0.62, green: 0.40, blue: 0.85).opacity(0.22), .clear],
+                           center: UnitPoint(x: 0.95, y: 0.85), startRadius: 10, endRadius: 420)
         }
     }
 }
@@ -205,9 +199,9 @@ struct PileIcon: View {
         ZStack {
             if apps.isEmpty {
                 RoundedRectangle(cornerRadius: size * 0.24, style: .continuous)
-                    .strokeBorder(Brand.tertiary, style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                    .strokeBorder(Color.secondary, style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
                     .frame(width: size * 0.8, height: size * 0.8)
-                    .overlay(Image(systemName: "plus").font(.system(size: size * 0.3, weight: .medium)).foregroundStyle(Brand.tertiary))
+                    .overlay(Image(systemName: "plus").font(.system(size: size * 0.3, weight: .medium)).foregroundStyle(Color.secondary))
             } else {
                 ForEach(Array(apps.prefix(3).enumerated().reversed()), id: \.element.id) { index, app in
                     Image(nsImage: app.icon).resizable().interpolation(.high)

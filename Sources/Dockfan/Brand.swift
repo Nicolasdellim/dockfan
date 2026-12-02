@@ -2,8 +2,8 @@
 //  Brand.swift
 //  Dockfan
 //
-//  The look of Dockfan, taken from its logo: dark smoked glass, white light
-//  on the edges, and one warm orange glow.
+//  Dockfan's mark and logo. The editor itself is drawn with Droppy's own
+//  settings chrome (DroppyKit), so it follows the system appearance.
 //
 
 import SwiftUI
@@ -102,120 +102,7 @@ struct DockfanMark: View {
     }
 }
 
-// MARK: - Surfaces
-
-/// A panel of the window: smoked glass with a light top edge.
-struct GlassPanel: ViewModifier {
-    var radius: CGFloat = Brand.radius
-    func body(content: Content) -> some View {
-        content
-            .background(
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .fill(Brand.surface.opacity(0.92))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .strokeBorder(LinearGradient(colors: [Brand.highlight, Brand.hairline, Brand.hairline],
-                                                 startPoint: .top, endPoint: .bottom), lineWidth: 1)
-            )
-    }
-}
-
-/// A card inside a panel.
-struct GlassCard: ViewModifier {
-    var radius: CGFloat = Brand.smallRadius
-    var selected = false
-    func body(content: Content) -> some View {
-        content
-            .background(
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .fill(selected ? Brand.ember.opacity(0.12) : Brand.raised)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .strokeBorder(selected ? Brand.ember.opacity(0.55) : Brand.hairline, lineWidth: 1)
-            )
-    }
-}
-
-extension View {
-    func glassPanel(radius: CGFloat = Brand.radius) -> some View { modifier(GlassPanel(radius: radius)) }
-    func glassCard(radius: CGFloat = Brand.smallRadius, selected: Bool = false) -> some View {
-        modifier(GlassCard(radius: radius, selected: selected))
-    }
-}
-
-// MARK: - Buttons
-
-/// The one action that moves a group forward: the orange of the logo.
-struct EmberButtonStyle: ButtonStyle {
-    @Environment(\.isEnabled) private var enabled
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(.white.opacity(enabled ? 1 : 0.45))
-            .frame(maxWidth: .infinity)
-            .frame(height: 38)
-            .background(
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .fill(enabled ? AnyShapeStyle(Brand.emberGradient) : AnyShapeStyle(Color.white.opacity(0.08)))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .strokeBorder(.white.opacity(enabled ? 0.28 : 0.08), lineWidth: 1)
-            )
-            .shadow(color: Brand.ember.opacity(enabled ? (configuration.isPressed ? 0.2 : 0.4) : 0), radius: 12, y: 4)
-            .scaleEffect(configuration.isPressed ? 0.985 : 1)
-            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
-    }
-}
-
-/// A quiet glass button for everything else.
-struct QuietButtonStyle: ButtonStyle {
-    var compact = false
-    @Environment(\.isEnabled) private var enabled
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: compact ? 11.5 : 12.5, weight: .medium))
-            .foregroundStyle(enabled ? Brand.text : Brand.tertiary)
-            .padding(.horizontal, compact ? 9 : 12)
-            .frame(height: compact ? 26 : 32)
-            .background(
-                RoundedRectangle(cornerRadius: compact ? 8 : 9, style: .continuous)
-                    .fill(Color.white.opacity(configuration.isPressed ? 0.14 : 0.075))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: compact ? 8 : 9, style: .continuous)
-                    .strokeBorder(Brand.hairline, lineWidth: 1)
-            )
-    }
-}
-
-/// A round icon button, for the toolbar of a panel.
-struct IconButtonStyle: ButtonStyle {
-    var size: CGFloat = 28
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: size * 0.42, weight: .semibold))
-            .foregroundStyle(Brand.text)
-            .frame(width: size, height: size)
-            .background(Circle().fill(Color.white.opacity(configuration.isPressed ? 0.16 : 0.08)))
-            .overlay(Circle().strokeBorder(Brand.hairline, lineWidth: 1))
-            .contentShape(Circle())
-    }
-}
-
-/// A small section title, in capitals like a label on a device.
-struct SectionLabel: View {
-    let title: String
-    init(_ title: String) { self.title = title }
-    var body: some View {
-        Text(title.uppercased())
-            .font(.system(size: 10, weight: .semibold))
-            .tracking(0.8)
-            .foregroundStyle(Brand.tertiary)
-    }
-}
+// MARK: - Logo picture
 
 /// The droplet's logo, the picture itself, with the drawn mark as a fallback.
 struct DockfanLogo: View {
